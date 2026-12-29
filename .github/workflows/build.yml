@@ -113,4 +113,100 @@ jobs:
 
             TextView text(int size) {
               TextView t = new TextView(this);
-              t
+              t.setTextSize(size);
+              t.setTextColor(-1);
+              t.setGravity(Gravity.CENTER);
+              return t;
+            }
+
+            void button(LinearLayout row, String label, Runnable action) {
+              Button btn = new Button(this);
+              btn.setText(label);
+              btn.setTextSize(20);
+              btn.setOnClickListener(v -> action.run());
+              row.addView(btn, new LinearLayout.LayoutParams(0, -2, 1));
+            }
+
+            void showName() {
+              welcome.setText("Welcome, " + prefs.getString("name", "Driver"));
+            }
+
+            void askName() {
+              EditText input = new EditText(this);
+              new AlertDialog.Builder(this).setTitle("Your name").setView(input)
+                  .setPositiveButton("Save", (d, w) -> {
+                    prefs.edit().putString("name", input.getText().toString()).apply();
+                    showName();
+                  }).show();
+            }
+
+            void pickPhoto() {
+              Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*")
+                  .addCategory(Intent.CATEGORY_OPENABLE);
+              try { startActivityForResult(i, 2); }
+              catch (Exception e) { toast("No file picker on this screen"); }
+            }
+
+            protected void onActivityResult(int code, int result, Intent data) {
+              if (code != 2 || result != RESULT_OK || data == null) return;
+              Uri u = data.getData();
+              getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+              prefs.edit().putString("photo", u.toString()).apply();
+              loadPhoto();
+            }
+
+            void loadPhoto() {
+              String p = prefs.getString("photo", null);
+              if (p == null) return;
+              try { car.setImageURI(Uri.parse(p)); }
+              catch (Exception e) { toast("Choose the photo again"); }
+            }
+
+            void open(Intent i) {
+              try { startActivity(i); }
+              catch (Exception e) { toast("No app found"); }
+            }
+
+            void toast(String s) {
+              Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
+            }
+
+            void allApps() {
+              Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+              List<ResolveInfo> apps = getPackageManager().queryIntentActivities(q, 0);
+              apps.sort(new ResolveInfo.DisplayNameComparator(getPackageManager()));
+              String[] names = new String[apps.size()];
+              for (int i = 0; i < names.length; i++)
+                names[i] = apps.get(i).loadLabel(getPackageManager()).toString();
+              new AlertDialog.Builder(this).setItems(names, (d, n) -> {
+                ResolveInfo r = apps.get(n);
+                open(new Intent(q).setClassName(r.activityInfo.packageName, r.activityInfo.name)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+              }).show();
+            }
+
+            void startGps() {
+              try {
+                LocationManager m = (LocationManager) getSystemService(LOCATION_SERVICE);
+                m.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, this);
+              } catch (Exception e) { speed.setText("GPS not available"); }
+            }
+
+            public void onRequestPermissionsResult(int c, String[] p, int[] r) {
+              if (r.length > 0 && r[0] == 0) startGps();
+            }
+
+            public void onLocationChanged(Location l) {
+              if (l.hasSpeed()) speed.setText(Math.round(l.getSpeed() * 3.6f) + " km/h");
+            }
+            public void onStatusChanged(String p, int s, Bundle b) {}
+            public void onProviderEnabled(String p) {}
+            public void onProviderDisabled(String p) {}
+            public void onBackPressed() {}
+          }
+          EOF
+      - run: gradle :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MyDrive-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
