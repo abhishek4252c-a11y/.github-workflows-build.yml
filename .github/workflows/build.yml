@@ -1,1 +1,116 @@
-https://github.com/abhishek4252c-a11y/.github-workflows-build.yml/edit/main/.github/workflows/build.yml
+name: Build MyDrive APK
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Write the app
+        run: |
+          mkdir -p app/src/main/java/com/example/mydrive
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.7.3' }
+          android {
+            namespace 'com.example.mydrive'
+            compileSdk 35
+            defaultConfig { applicationId 'com.example.mydrive'; minSdk 23; targetSdk 34; versionCode 1; versionName '1.0' }
+          }
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+            <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+            <queries>
+              <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
+              <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
+            </queries>
+            <application android:label="MyDrive" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
+              <activity android:name=".Main" android:exported="true" android:launchMode="singleTask">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.HOME"/>
+                  <category android:name="android.intent.category.DEFAULT"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+          cat > app/src/main/java/com/example/mydrive/Main.java <<'EOF'
+          package com.example.mydrive;
+
+          import android.app.*;
+          import android.content.*;
+          import android.content.pm.ResolveInfo;
+          import android.location.*;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.speech.tts.TextToSpeech;
+          import android.view.*;
+          import android.widget.*;
+          import java.util.*;
+
+          public class Main extends Activity implements LocationListener {
+            SharedPreferences prefs;
+            TextView welcome, speed;
+            ImageView car;
+            TextToSpeech tts;
+
+            public void onCreate(Bundle b) {
+              super.onCreate(b);
+              prefs = getSharedPreferences("s", 0);
+              LinearLayout root = column();
+              root.setBackgroundColor(0xFF0B0D12);
+              root.setPadding(32, 24, 32, 24);
+              welcome = text(34);
+              welcome.setOnClickListener(v -> askName());
+              TextClock clock = new TextClock(this);
+              clock.setTextSize(44);
+              clock.setTextColor(-1);
+              clock.setGravity(Gravity.CENTER);
+              car = new ImageView(this);
+              car.setImageResource(android.R.drawable.ic_menu_gallery);
+              car.setOnClickListener(v -> pickPhoto());
+              speed = text(30);
+              speed.setText("-- km/h");
+              root.addView(welcome);
+              root.addView(clock);
+              root.addView(car, new LinearLayout.LayoutParams(-1, 0, 1));
+              root.addView(speed);
+              LinearLayout row = new LinearLayout(this);
+              button(row, "Maps", () -> open(new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q="))));
+              button(row, "Music", () -> open(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC)));
+              button(row, "All apps", this::allApps);
+              root.addView(row);
+              setContentView(root);
+              showName();
+              loadPhoto();
+              tts = new TextToSpeech(this, status -> {
+                if (status == TextToSpeech.SUCCESS)
+                  tts.speak(welcome.getText(), TextToSpeech.QUEUE_FLUSH, null, "hi");
+              });
+              if (checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") == 0) startGps();
+              else requestPermissions(new String[]{"android.permission.ACCESS_FINE_LOCATION",
+                  "android.permission.ACCESS_COARSE_LOCATION"}, 1);
+            }
+
+            LinearLayout column() {
+              LinearLayout l = new LinearLayout(this);
+              l.setOrientation(LinearLayout.VERTICAL);
+              return l;
+            }
+
+            TextView text(int size) {
+              TextView t = new TextView(this);
+              t
