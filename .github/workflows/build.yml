@@ -14,6 +14,7 @@ jobs:
           cat > settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
           dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = 'MyDrive'
           include ':app'
           EOF
           cat > app/build.gradle <<'EOF'
@@ -174,7 +175,7 @@ jobs:
             void allApps() {
               Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
               List<ResolveInfo> apps = getPackageManager().queryIntentActivities(q, 0);
-              apps.sort(new ResolveInfo.DisplayNameComparator(getPackageManager()));
+              Collections.sort(apps, new ResolveInfo.DisplayNameComparator(getPackageManager()));
               String[] names = new String[apps.size()];
               for (int i = 0; i < names.length; i++)
                 names[i] = apps.get(i).loadLabel(getPackageManager()).toString();
